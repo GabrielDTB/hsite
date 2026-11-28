@@ -91,7 +91,7 @@ main = hakyllWith config $ do
     compile compressCssCompiler
 
   -- Main post compilation: produces /posts/YYYY/title-slug.html
-  match "posts/*" $ do
+  match ("posts/*" .||. "drafts/*") $ do
     let ctx = constField "type" "article" <> postCtx
 
     route $ metadataRoute postRoute
@@ -106,9 +106,11 @@ main = hakyllWith config $ do
     route idRoute
     compile $ do
       posts <- recentFirst =<< loadAll ("posts/*" .&&. hasNoVersion)
+      drafts <- loadAll ("drafts/*" .&&. hasNoVersion)
 
       let indexCtx =
             listField "posts" postCtx (return posts)
+              <> listField "drafts" postCtx (return drafts)
               <> constField "root" mySiteRoot
               <> constField "feedTitle" myFeedTitle
               <> constField "siteName" mySiteName

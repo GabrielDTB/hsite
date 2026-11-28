@@ -2,7 +2,7 @@
     <article>
         <header>
             <h1>$title$</h1>
-            <div>$date$ $if(updated)$(updated: $updated$)$endif$</div>
+            <div>$if(date)$$date$$endif$ $if(updated)$(updated: $updated$)$endif$</div>
         </header>
         <section>$body$</section>
     </article>

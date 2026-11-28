@@ -19,4 +19,15 @@ title: "dendry"
             $endfor$
         </ul>
     </section>
+    <section>
+        <h2>Drafts</h2>
+        <ul>
+            $for(drafts)$
+            <li>
+                <div><a href=".$url$">$title$</a></div>
+                $if(date)$<small>$date$</small>$endif$
+            </li>
+            $endfor$
+        </ul>
+    </section>
 </main>
