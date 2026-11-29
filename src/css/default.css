@@ -1,14 +1,44 @@
 body {
-    margin: 40px auto;
-    max-width: 650px;
+    margin: 0;
     line-height: 1.6;
     font-size: 18px;
     color: oklch(32% 0.004 68);
     background: oklch(97% 0.004 68);
-    padding: 0 20px;
 }
-h1,
-h2,
+
+body > header,
+main {
+    max-width: 650px;
+    margin: 0 auto;
+}
+
+body > header a {
+    display: block;
+    font-size: 2em;
+    color: inherit;
+    text-decoration: none;
+}
+
+.tab {
+    width: 1.5em;
+    height: 1.5em;
+    line-height: 1.25em;
+    padding-top: 0.25em;
+    text-align: center;
+    background: oklch(100% 0.004 68);
+    border-radius: 0 0 1em 1em;
+}
+
+h1 {
+    font-size: 1.3em;
+}
+
+h2 {
+    font-size: 1.3em;
+    font-weight: normal;
+}
+
 h3 {
-    line-height: 1.2;
+    font-size: 1em;
+    font-weight: normal;
 }
