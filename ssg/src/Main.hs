@@ -6,6 +6,7 @@ import Data.Maybe (fromMaybe)
 import Data.Text qualified as T
 import Data.Text.Slugger qualified as Slugger
 import Hakyll
+import Network.Wai.Application.Static (defaultFileServerSettings, ssMaxAge)
 import System.FilePath (takeFileName)
 import Text.Pandoc
   ( Extension (Ext_fenced_code_attributes, Ext_footnotes, Ext_gfm_auto_identifiers, Ext_implicit_header_references, Ext_smart),
@@ -18,6 +19,7 @@ import Text.Pandoc
     writerExtensions,
   )
 import Text.Pandoc.Highlighting (Style, breezeDark, styleToCss)
+import WaiAppStatic.Types (MaxAge (NoCache))
 
 --------------------------------------------------------------------------------
 -- PERSONALIZATION
@@ -57,6 +59,7 @@ config =
       ignoreFile = ignoreFile',
       previewHost = "127.0.0.1",
       previewPort = 8000,
+      previewSettings = \path -> (defaultFileServerSettings path) {ssMaxAge = NoCache},
       providerDirectory = "src",
       storeDirectory = "ssg/_cache",
       tmpDirectory = "ssg/_tmp"
