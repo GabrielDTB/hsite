@@ -192,7 +192,7 @@ postCompiler :: Compiler (Item String)
 postCompiler = do
   identifier <- setVersion Nothing <$> getUnderlying
   revisions <- revisionsIn (revisionDirectory identifier)
-  posts <- revisionsIn (revisionId identifier)
+  posts <- revisionsIn (postDirectory identifier)
   let newer key chain
         | null chain || maximum chain == identifier = return mempty
         | otherwise = constField key <$> revisionUrl (setVersion (Just "latest") (maximum chain))
@@ -383,15 +383,16 @@ postRoute metadata =
 -- REVISIONS
 
 revisionPattern :: Pattern
-revisionPattern = ("*/*.md" .||. "*/drafts/*.md") .&&. hasNoVersion
+revisionPattern = ("posts/*/*.md" .||. "posts/*/drafts/*.md") .&&. hasNoVersion
 
-revisionId, revisionDirectory, revisionDate :: Identifier -> String
-revisionId = takeWhile (not . isPathSeparator) . toFilePath
+revisionId, postDirectory, revisionDirectory, revisionDate :: Identifier -> String
+revisionId = takeWhile (not . isPathSeparator) . drop 1 . dropWhile (not . isPathSeparator) . toFilePath
+postDirectory = ("posts" </>) . revisionId
 revisionDirectory = takeDirectory . toFilePath
 revisionDate = takeBaseName . toFilePath
 
 isDraft :: Identifier -> Bool
-isDraft identifier = revisionDirectory identifier /= revisionId identifier
+isDraft identifier = revisionDirectory identifier /= postDirectory identifier
 
 revisionsPath :: String -> Identifier -> FilePath
 revisionsPath name identifier = "posts" </> name </> (if isDraft identifier then "drafts" else "")
@@ -408,7 +409,7 @@ currentRevisions :: String -> Compiler [Identifier]
 currentRevisions kind = do
   revisions <- getMatches revisionPattern
   let chain r = filter ((== revisionDirectory r) . revisionDirectory) revisions
-      posts r = filter ((== revisionId r) . revisionDirectory) revisions
+      posts r = filter ((== postDirectory r) . revisionDirectory) revisions
   return
     [ setVersion (Just "latest") r
     | r <- sortOn (\r -> Down (revisionDate (if isDraft r then r else minimum (chain r)))) revisions,
