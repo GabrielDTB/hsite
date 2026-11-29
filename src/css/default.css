@@ -54,3 +54,7 @@ h3 {
     font-size: 1em;
     font-weight: normal;
 }
+
+a, a:hover, a:visited, a:active {
+  color: inherit;
+}

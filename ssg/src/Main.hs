@@ -1,14 +1,13 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 import Control.Monad (forM_)
-import Data.List (isInfixOf, isPrefixOf, isSuffixOf)
+import Data.List (isInfixOf, isPrefixOf, isSuffixOf, nub, sort, sortOn)
 import Data.Maybe (fromMaybe)
-import Data.Text qualified as T
-import Data.Text.Slugger qualified as Slugger
+import Data.Ord (Down (Down))
 import Hakyll
 import Network.Wai.Application.Static (defaultFileServerSettings, ssMaxAge)
 import System.Directory (createDirectoryIfMissing)
-import System.FilePath (takeFileName)
+import System.FilePath (dropFileName, dropTrailingPathSeparator, isPathSeparator, takeBaseName, takeDirectory, takeFileName, (</>))
 import System.Process (proc, withCreateProcess)
 import Text.Pandoc
   ( Extension (Ext_fenced_code_attributes, Ext_footnotes, Ext_gfm_auto_identifiers, Ext_implicit_header_references, Ext_smart),
@@ -46,6 +45,9 @@ myFeedAuthorEmail = "web@dendry.net"
 
 myFeedRoot :: String
 myFeedRoot = mySiteRoot
+
+myFeedIdPrefix :: String
+myFeedIdPrefix = "tag:dendry.net,2026:"
 
 myCssTargets :: String
 myCssTargets = "since 2015"
@@ -111,27 +113,34 @@ rules = do
       getResourceString
         >>= withItemBody (unixFilter "lightningcss" ["--minify", "--targets", myCssTargets])
 
-  -- Main post compilation: produces /posts/YYYY/title-slug.html
-  match ("posts/*" .||. "drafts/*") $ do
-    let ctx = constField "type" "article" <> postCtx
-
+  -- Main post compilation: produces /posts/<name>/<date>/ and /posts/<name>/drafts/<date>/
+  -- and the same with latest for <date> for the newest revision, with redirects from older names
+  match revisionPattern $ do
     route $ metadataRoute postRoute
-    compile $
-      pandocCompilerCustom
-        >>= loadAndApplyTemplate "templates/post.html" ctx
-        >>= saveSnapshot "content"
-        >>= loadAndApplyTemplate "templates/default.html" ctx
-        >>= withItemBody (return . compressHtml)
+    compile postCompiler
+
+  named <- namedRevisions
+  match (fromList (map fst (latestRevisions named))) $ version "latest" $ do
+    route $ metadataRoute postRoute
+    compile postCompiler
+
+  createRedirects (latestRedirects named)
+
+  forM_ (histories named) $ \(path, directory) ->
+    create [fromFilePath path] $ do
+      route idRoute
+      compile (historyCompiler directory)
 
   match "index.html" $ do
     route idRoute
     compile $ do
-      posts <- recentFirst =<< loadAll ("posts/*" .&&. hasNoVersion)
-      drafts <- loadAll ("drafts/*" .&&. hasNoVersion)
+      posts <- mapM load =<< currentRevisions "posts"
+      drafts <- mapM load =<< currentRevisions "drafts"
 
       let indexCtx =
             listField "posts" postCtx (return posts)
               <> listField "drafts" postCtx (return drafts)
+              <> constField "url" "/"
               <> constField "root" mySiteRoot
               <> constField "feedTitle" myFeedTitle
               <> constField "siteName" mySiteName
@@ -148,7 +157,7 @@ rules = do
   create ["sitemap.xml"] $ do
     route idRoute
     compile $ do
-      posts <- recentFirst =<< loadAll ("posts/*" .&&. hasNoVersion)
+      posts <- mapM load =<< currentRevisions "posts"
 
       let pages = posts
           sitemapCtx =
@@ -163,13 +172,13 @@ rules = do
   create ["rss.xml"] $ do
     route idRoute
     compile $
-      feedCompiler renderRss
+      feedCompiler "rss" "%a, %d %b %Y %H:%M:%S UT" renderRssWithTemplates
         >>= withItemBody (return . compressHtml)
 
   create ["atom.xml"] $ do
     route idRoute
     compile $
-      feedCompiler renderAtom
+      feedCompiler "atom" "%Y-%m-%dT%H:%M:%SZ" renderAtomWithTemplates
         >>= withItemBody (return . compressHtml)
 
   create ["css/code.css"] $ do
@@ -178,6 +187,46 @@ rules = do
 
 --------------------------------------------------------------------------------
 -- COMPILER HELPERS
+
+postCompiler :: Compiler (Item String)
+postCompiler = do
+  identifier <- setVersion Nothing <$> getUnderlying
+  revisions <- revisionsIn (revisionDirectory identifier)
+  posts <- revisionsIn (revisionId identifier)
+  let newer key chain
+        | null chain || maximum chain == identifier = return mempty
+        | otherwise = constField key <$> revisionUrl (setVersion (Just "latest") (maximum chain))
+  latestPost <- newer "latestPost" posts
+  latestDraft <- newer "latestDraft" (filter isDraft revisions)
+  history <- dropFileName . dropTrailingPathSeparator <$> revisionUrl identifier
+  let ctx =
+        constField "type" "article"
+          <> latestPost
+          <> latestDraft
+          <> (if length revisions > 1 then constField "history" history else mempty)
+          <> postCtx
+
+  pandocCompilerCustom
+    >>= loadAndApplyTemplate "templates/post.html" ctx
+    >>= saveSnapshot "content"
+    >>= loadAndApplyTemplate "templates/default.html" ctx
+    >>= withItemBody (return . compressHtml)
+
+historyCompiler :: FilePath -> Compiler (Item String)
+historyCompiler directory = do
+  revisions <- reverse <$> revisionsIn directory
+  let latest item
+        | itemIdentifier item == maximum revisions = revisionUrl (setVersion (Just "latest") (itemIdentifier item))
+        | otherwise = noResult "not the latest revision"
+      ctx =
+        listField "revisions" (field "latest" latest <> postCtx) (mapM load revisions)
+          <> field "url" (revisionUrl . itemIdentifier)
+          <> Context (\k args item -> unContext postCtx k args item {itemIdentifier = maximum revisions})
+
+  makeItem ""
+    >>= loadAndApplyTemplate "templates/revisions.html" ctx
+    >>= loadAndApplyTemplate "templates/default.html" ctx
+    >>= withItemBody (return . compressHtml)
 
 makeStyle :: Style -> Compiler (Item String)
 makeStyle =
@@ -201,9 +250,12 @@ compressHtml html = go False processed
 --------------------------------------------------------------------------------
 -- CONTEXT
 
-feedCtx :: Context String
-feedCtx =
-  titleCtx
+feedCtx :: String -> Context String
+feedCtx fmt =
+  field "id" (return . (myFeedIdPrefix <>) . revisionId . itemIdentifier)
+    <> publishedDateField "published" fmt
+    <> dateField "updated" fmt
+    <> titleCtx
     <> postCtx
     <> bodyField "description"
 
@@ -215,6 +267,10 @@ postCtx =
     <> titleCtx
     <> descriptionCtx
     <> publishedDateField "date" "%Y-%m-%d"
+    <> dateField "updated" "%Y-%m-%d"
+    <> field "url" (revisionUrl . itemIdentifier)
+    <> field "permalink" (revisionUrl . setVersion Nothing . itemIdentifier)
+    <> boolField "draft" (isDraft . itemIdentifier)
     <> defaultContext
 
 -- | Extract the title from aliases[0]
@@ -235,14 +291,13 @@ descriptionCtx =
       Just d -> return d
       Nothing -> fail "no description found"
 
--- | Date field that reads from "published" instead of the filename
+-- | Date field that reads from the first published revision, or from a draft itself
 publishedDateField :: String -> String -> Context a
 publishedDateField key fmt =
-  field key $ \item -> do
-    metadata <- getMetadata (itemIdentifier item)
-    case lookupString "published" metadata of
-      Just d -> return d
-      Nothing -> fail "no published date found"
+  Context $ \k args item -> do
+    revisions <- revisionsIn (revisionDirectory (itemIdentifier item))
+    let dated = if isDraft (itemIdentifier item) then itemIdentifier item else minimum revisions
+    unContext (dateField key fmt) k args item {itemIdentifier = dated}
 
 --------------------------------------------------------------------------------
 -- TITLE HELPERS
@@ -294,11 +349,13 @@ type FeedRenderer =
   [Item String] ->
   Compiler (Item String)
 
-feedCompiler :: FeedRenderer -> Compiler (Item String)
-feedCompiler renderer =
-  renderer feedConfiguration feedCtx
-    =<< recentFirst
-    =<< loadAllSnapshots ("posts/*" .&&. hasNoVersion) "content"
+feedCompiler :: String -> String -> (Template -> Template -> FeedRenderer) -> Compiler (Item String)
+feedCompiler name fmt renderer = do
+  feedTemplate <- loadBody (fromFilePath ("templates/" <> name <> ".xml"))
+  itemTemplate <- loadBody (fromFilePath ("templates/" <> name <> "-item.xml"))
+  renderer feedTemplate itemTemplate feedConfiguration (feedCtx fmt)
+    =<< mapM (`loadSnapshot` "content")
+    =<< currentRevisions "posts"
 
 feedConfiguration :: FeedConfiguration
 feedConfiguration =
@@ -313,17 +370,74 @@ feedConfiguration =
 --------------------------------------------------------------------------------
 -- CUSTOM ROUTES
 
--- | Route a post to /posts/YYYY/title-slug.html
--- Reads year from "published" and title from aliases[0]
+-- | Route a revision to /posts/<name>/<date>/ or /posts/<name>/drafts/<date>/
+-- and its "latest" version to the same with latest for <date>
 postRoute :: Metadata -> Routes
 postRoute metadata =
-  let year = takeYear $ fromMaybe "0000" $ lookupString "published" metadata
-      title = case lookupStringList "aliases" metadata of
-        Just (t : _) -> t
-        _ -> "untitled"
-      slug = T.unpack $ Slugger.toSlug $ T.pack title
-   in constRoute $ "posts/" <> year <> "/" <> slug <> ".html"
+  customRoute $ \identifier ->
+    revisionsPath (fromMaybe "untitled" (lookupString "name" metadata)) identifier
+      </> fromMaybe (revisionDate identifier) (identifierVersion identifier)
+      </> "index.html"
 
--- | Extract the 4-digit year from a date string like "2026-03-14"
-takeYear :: String -> String
-takeYear = take 4
+--------------------------------------------------------------------------------
+-- REVISIONS
+
+revisionPattern :: Pattern
+revisionPattern = ("*/*.md" .||. "*/drafts/*.md") .&&. hasNoVersion
+
+revisionId, revisionDirectory, revisionDate :: Identifier -> String
+revisionId = takeWhile (not . isPathSeparator) . toFilePath
+revisionDirectory = takeDirectory . toFilePath
+revisionDate = takeBaseName . toFilePath
+
+isDraft :: Identifier -> Bool
+isDraft identifier = revisionDirectory identifier /= revisionId identifier
+
+revisionsPath :: String -> Identifier -> FilePath
+revisionsPath name identifier = "posts" </> name </> (if isDraft identifier then "drafts" else "")
+
+revisionUrl :: Identifier -> Compiler String
+revisionUrl identifier =
+  maybe (fail $ "no route for " <> show identifier) (return . dropFileName . toUrl) =<< getRoute identifier
+
+revisionsIn :: FilePath -> Compiler [Identifier]
+revisionsIn directory =
+  sort . filter ((== directory) . revisionDirectory) <$> getMatches revisionPattern
+
+currentRevisions :: String -> Compiler [Identifier]
+currentRevisions kind = do
+  revisions <- getMatches revisionPattern
+  let chain r = filter ((== revisionDirectory r) . revisionDirectory) revisions
+      posts r = filter ((== revisionId r) . revisionDirectory) revisions
+  return
+    [ setVersion (Just "latest") r
+    | r <- sortOn (\r -> Down (revisionDate (if isDraft r then r else minimum (chain r)))) revisions,
+      isDraft r == (kind == "drafts"),
+      r == maximum (chain r),
+      not (isDraft r) || null (posts r)
+    ]
+
+namedRevisions :: Rules [(Identifier, String)]
+namedRevisions = do
+  named <- mapM (\r -> (r,) <$> getMetadataField' r "name") =<< getMatches revisionPattern
+  case [n | (r, n) <- named, (r', n') <- named, n == n', revisionId r /= revisionId r'] of
+    name : _ -> fail $ "the name " <> show name <> " is used by more than one id"
+    [] -> return named
+
+latestRevisions :: [(Identifier, String)] -> [(Identifier, String)]
+latestRevisions named =
+  [(r, n) | (r, n) <- named, and [r' <= r | (r', _) <- named, revisionDirectory r' == revisionDirectory r]]
+
+latestRedirects :: [(Identifier, String)] -> [(Identifier, String)]
+latestRedirects named =
+  nub
+    [ (fromFilePath (revisionsPath n' r </> "latest" </> "index.html"), "/" <> revisionsPath n r </> "latest/")
+    | (r, n) <- latestRevisions named,
+      (r', n') <- named,
+      revisionId r' == revisionId r,
+      n' /= n
+    ]
+
+histories :: [(Identifier, String)] -> [(FilePath, FilePath)]
+histories named =
+  nub [(revisionsPath n r' </> "index.html", revisionDirectory r') | (r, n) <- named, (r', _) <- named, revisionId r' == revisionId r]

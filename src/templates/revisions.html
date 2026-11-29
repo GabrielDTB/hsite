@@ -1,0 +1,7 @@
+<main>
+    <ul>
+        $for(revisions)$
+        <li><a href="$url$">$updated$</a>$if(latest)$ (<a href="$latest$">latest</a>)$endif$</li>
+        $endfor$
+    </ul>
+</main>

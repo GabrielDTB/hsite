@@ -17,8 +17,6 @@ executable hakyll-site
                    , filepath >= 1.0
                    , pandoc >= 3.0
                    , process >= 1.6
-                   , slugger >= 0.1.0.2
-                   , text >= 2 && < 3
                    , wai-app-static >= 3.1.9
   ghc-options:     -Wall
                    -Wcompat

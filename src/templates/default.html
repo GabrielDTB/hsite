@@ -27,13 +27,13 @@
 
         <link
             rel="alternate"
-            href="./atom.xml"
+            href="/atom.xml"
             title="$feedTitle$"
             type="application/atom+xml"
         />
         <link
             rel="alternate"
-            href="./rss.xml"
+            href="/rss.xml"
             title="$feedTitle$"
             type="application/rss+xml"
         />
@@ -43,7 +43,7 @@
     </head>
     <body>
         <header>
-            <h1>$title$</h1>
+            <h1>$title$$if(draft)$ (draft)$endif$</h1>
             <a href="/" class="tab">🪸</a>
         </header>
         $body$

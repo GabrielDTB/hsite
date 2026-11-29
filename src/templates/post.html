@@ -1,8 +1,21 @@
 <main>
     <article>
         <header>
-            <div>$if(date)$$date$$endif$ $if(updated)$(updated: $updated$)$endif$</div>
+            <a href="$permalink$">$date$</a>$if(history)$<sup><a href="$history$">†</a></sup>$endif$
         </header>
+        $if(draft)$
+            $if(latestDraft)$
+            <p>This is an older draft. See $if(latestPost)$the published version <a href="$latestPost$">here</a>, or $endif$the latest draft <a href="$latestDraft$">here</a>.</p>
+            $else$
+                $if(latestPost)$
+                <p>This is a draft. See the published version <a href="$latestPost$">here</a>.</p>
+                $endif$
+            $endif$
+        $else$
+            $if(latestPost)$
+            <p>This is an older version of the post. See the latest version <a href="$latestPost$">here</a>.</p>
+            $endif$
+        $endif$
         <section>$body$</section>
     </article>
 </main>
