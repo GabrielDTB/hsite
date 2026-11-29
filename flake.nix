@@ -34,6 +34,7 @@
               shell.buildInputs = [
                 hakyll-site
                 final.lightningcss
+                final.live-server
               ];
               shell.tools = {
                 cabal = { };
@@ -56,7 +57,10 @@
 
         hakyll-site = pkgs.writeShellApplication {
           name = "hakyll-site";
-          runtimeInputs = [ pkgs.lightningcss ];
+          runtimeInputs = [
+            pkgs.lightningcss
+            pkgs.live-server
+          ];
           text = ''
             exec ${flake.packages.${executable}}/bin/hakyll-site "$@"
           '';

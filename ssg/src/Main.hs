@@ -7,7 +7,9 @@ import Data.Text qualified as T
 import Data.Text.Slugger qualified as Slugger
 import Hakyll
 import Network.Wai.Application.Static (defaultFileServerSettings, ssMaxAge)
+import System.Directory (createDirectoryIfMissing)
 import System.FilePath (takeFileName)
+import System.Process (proc, withCreateProcess)
 import Text.Pandoc
   ( Extension (Ext_fenced_code_attributes, Ext_footnotes, Ext_gfm_auto_identifiers, Ext_implicit_header_references, Ext_smart),
     Extensions,
@@ -78,7 +80,18 @@ config =
 -- BUILD
 
 main :: IO ()
-main = hakyllWith config $ do
+main = do
+  options <- defaultParser config
+  case optCommand options of
+    Watch h p False -> do
+      let dir = destinationDirectory config
+      createDirectoryIfMissing True dir
+      withCreateProcess (proc "live-server" ["--host", h, "--port", show p, dir]) $ \_ _ _ _ ->
+        hakyllWithArgs config (options {optCommand = Watch h p True}) rules
+    _ -> hakyllWithArgs config options rules
+
+rules :: Rules ()
+rules = do
   forM_
     [ "CNAME",
       "favicon.ico",
