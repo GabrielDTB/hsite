@@ -43,6 +43,9 @@ myFeedAuthorEmail = "web@dendry.net"
 myFeedRoot :: String
 myFeedRoot = mySiteRoot
 
+myCssTargets :: String
+myCssTargets = "since 2015"
+
 --------------------------------------------------------------------------------
 -- CONFIG
 
@@ -88,7 +91,9 @@ main = hakyllWith config $ do
 
   match "css/*" $ do
     route idRoute
-    compile compressCssCompiler
+    compile $
+      getResourceString
+        >>= withItemBody (unixFilter "lightningcss" ["--minify", "--targets", myCssTargets])
 
   -- Main post compilation: produces /posts/YYYY/title-slug.html
   match ("posts/*" .||. "drafts/*") $ do

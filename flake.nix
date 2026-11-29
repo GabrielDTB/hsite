@@ -33,6 +33,7 @@
               modules = [ { doHaddock = false; } ];
               shell.buildInputs = [
                 hakyll-site
+                final.lightningcss
               ];
               shell.tools = {
                 cabal = { };
@@ -53,11 +54,16 @@
 
         executable = "ssg:exe:hakyll-site";
 
-        hakyll-site = flake.packages.${executable};
+        hakyll-site = pkgs.writeShellApplication {
+          name = "hakyll-site";
+          runtimeInputs = [ pkgs.lightningcss ];
+          text = ''
+            exec ${flake.packages.${executable}}/bin/hakyll-site "$@"
+          '';
+        };
 
         website = pkgs.stdenv.mkDerivation {
           name = "website";
-          buildInputs = [ ];
           src = pkgs.nix-gitignore.gitignoreSourcePure [
             ./.gitignore
             ".git"
@@ -74,7 +80,7 @@
           ) "${pkgs.glibcLocales}/lib/locale/locale-archive";
 
           buildPhase = ''
-            ${flake.packages.${executable}}/bin/hakyll-site build --verbose
+            ${hakyll-site}/bin/hakyll-site build --verbose
           '';
 
           installPhase = ''
