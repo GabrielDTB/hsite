@@ -5,7 +5,7 @@ body {
     font-size: 18px;
     color: oklch(32% 0.004 68);
     background: oklch(97% 0.004 68);
-    padding: 0 10px;
+    padding: 0 20px;
 }
 h1,
 h2,
