@@ -27,6 +27,20 @@
         overlays = [
           haskellNix.overlay
           (final: prev: {
+            live-server = prev.live-server.overrideAttrs (old: rec {
+              version = "0.11.1-unstable-2026-08-21";
+              src = final.fetchFromGitHub {
+                owner = "lomirus";
+                repo = "live-server";
+                rev = "5175c4e54979be332aa25f5eeca7d32d078aeb04";
+                hash = "sha256-Ro+OhBj3GTP1sWOQ1uuDUeZoZr1DxMMX/SeGB+co4Mc=";
+              };
+              cargoDeps = final.rustPlatform.fetchCargoVendor {
+                inherit src;
+                hash = "sha256-sDgQ4J/bYKeNsnqMCS05RRB+YUshL1Rtf8mVxPgt544=";
+              };
+              doCheck = false;
+            });
             hakyllProject = final.haskell-nix.project' {
               src = ./ssg;
               compiler-nix-name = "ghc9122";
